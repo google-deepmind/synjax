@@ -14,6 +14,7 @@
 
 """Distribution over CTC alignments."""
 from typing import Optional
+import equinox as eqx
 import jax
 import jax.numpy as jnp
 # pylint: disable=g-multiple-import, g-importing-member
@@ -38,6 +39,7 @@ class CTC(SemiringDistribution):
   labels_extended: Int32[Array, "*batch 2*labels+1"]
   label_lengths: Int32[Array, "*batch"]
   input_lengths: Int32[Array, "*batch"]
+  blank_id: int = eqx.field(static=True)
 
   @typed
   def __init__(
@@ -49,6 +51,7 @@ class CTC(SemiringDistribution):
     super().__init__(log_potentials=log_potentials,
                      **(dict(struct_is_isomorphic_to_params=False) | kwargs))
 
+    self.blank_id = blank_id
     # Inserts blank_id as first symbol, last symbol, and in between all words.
     self.labels_extended = jnp.full(
         labels.shape[:-1]+(labels.shape[-1]*2+1,), blank_id
@@ -126,7 +129,8 @@ class CTC(SemiringDistribution):
       # pylint: disable=g-import-not-at-top
       # pylint: disable=import-outside-toplevel
       import optax
-      return -optax.ctc_loss(logits, logit_paddings, labels, label_paddings)
+      return -optax.ctc_loss(logits, logit_paddings, labels, label_paddings,
+                             blank_id=self.blank_id)
     else:
       return super().log_partition()
 
