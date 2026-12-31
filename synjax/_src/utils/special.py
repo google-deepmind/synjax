@@ -410,10 +410,12 @@ def gumbel_rao(
     key_fwd, key_bwd = jax.random.split(key)
     sample = sample_one_hot(logits, key=key_fwd, relaxation=None, axis=axis)
     def single_gumbel(acc, akey):
-      gumbels = posterior_gumbel(logits, sample=sample, key=akey, axis=axis)
+      # These Gumbels already include their location, i.e. the logits.
+      perturbed_logits = posterior_gumbel(
+          logits, sample=sample, key=akey, axis=axis)
       t_softmax = functools.partial(
           tempered_softmax, temperature=temperature, axis=axis)
-      grad = jax.vjp(t_softmax, logits + gumbels)[1](g)[0]
+      grad = jax.vjp(t_softmax, perturbed_logits)[1](g)[0]
       return acc+grad / k, None
     keys_bwd = jax.random.split(key_bwd, k)
     if use_scan:

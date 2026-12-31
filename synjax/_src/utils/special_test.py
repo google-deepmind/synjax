@@ -171,6 +171,20 @@ class GeneralTest(parameterized.TestCase):
     self.assertEqual(gradient.shape, logits.shape)
     self.assertFalse(jnp.all(gradient == 0))
 
+  def test_gumbel_rao_gradient_matches_straight_through_in_expectation(self):
+    # Gumbel-Rao is a Rao-Blackwellization of ST-Gumbel-Softmax so both have
+    # the same expected gradient.
+    logits = jnp.array([2., 0., -1.])
+    weights = jnp.array([1., -1., 0.5])
+    keys = jax.random.split(jax.random.PRNGKey(0), 50_000)
+    def mean_gradient(relaxation):
+      def f(logits, key):
+        return jnp.sum(weights * special.sample_one_hot(
+            logits, key=key, relaxation=relaxation))
+      return jax.vmap(jax.grad(f), in_axes=(None, 0))(logits, keys).mean(0)
+    np.testing.assert_allclose(mean_gradient("Gumbel-Rao-1"),
+                               mean_gradient("ST-Gumbel-Softmax"), atol=0.01)
+
   def test_straight_through_replace_vjp_and_jvp_agree(self):
     def f(x):
       return special.straight_through_replace(x, jnp.clip(x, -3, 2))**2
