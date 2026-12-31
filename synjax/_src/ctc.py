@@ -94,6 +94,9 @@ class CTC(SemiringDistribution):
     # the possibility of two beginning and two ending states (see Distill blog).
     extra_col = jnp.zeros(table.shape[:-1]+(1,))
     table = jnp.concatenate((extra_col, table, extra_col), axis=-1)
+    # For shorter inputs the ending column is placed right after the last frame.
+    table = jnp.where(jnp.arange(table.shape[-1]) == self.input_lengths-1,
+                      0., table)
     table = table.at[1:, 0].set(-INF)  # first artificial state
     table = table.at[2:, 1].set(-INF)  # first two states are valid
 
@@ -119,7 +122,8 @@ class CTC(SemiringDistribution):
     if use_optax:
       n = self.log_potentials.shape[-2]
       l = self.labels_extended.shape[-1] // 2
-      logit_paddings = jnp.arange(n) >= self.input_lengths[:, None]
+      # input_lengths includes two artificial columns.
+      logit_paddings = jnp.arange(n) >= self.input_lengths[:, None]-2
       label_paddings = jnp.arange(l) >= (self.label_lengths[:, None]//2)
       labels = self.labels_extended[..., 1::2]
       logits = self.log_potentials
@@ -157,5 +161,6 @@ class CTC(SemiringDistribution):
     n, voc = self.log_potentials.shape[-2:]
     scores_per_col = jnp.einsum(
         "...nv,...nv->...n", jax.nn.one_hot(labels, voc), self.log_potentials)
-    mask = jnp.arange(n) < self.input_lengths[..., None]
+    # input_lengths includes two artificial columns.
+    mask = jnp.arange(n) < self.input_lengths[..., None]-2
     return jnp.sum(scores_per_col*mask, axis=-1)
