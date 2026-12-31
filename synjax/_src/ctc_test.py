@@ -70,6 +70,13 @@ class CtcTest(distribution_test.DistributionTest):
                            dist.log_partition(use_optax=False))
       self.assert_all(dist.loss(use_optax=True) > 0)
 
+  def test_CTC_loss_against_optax_with_non_zero_blank_id(self):
+    b, n, v, l = 2, 12, 10, 4
+    key1, key2 = jax.random.split(jax.random.PRNGKey(0), 2)
+    dist = ctc.CTC(jax.random.normal(key1, (b, n, v)),
+                   jax.random.randint(key2, (b, l), 0, v-1), blank_id=v-1)
+    self.assert_allclose(dist.loss(use_optax=True), dist.loss(use_optax=False))
+
   def test_alignment_to_labels(self):
     for dist in self.create_random_batched_dists(jax.random.PRNGKey(0)):
       kbest_alignments = dist.top_k(3)[0]
